@@ -85,6 +85,40 @@ class TestEncryptionModeOFB(TestCase):
             self.assertEqual(len([i for i, j in zip(test_data.test_mode_plaintext[k],test_ofb.decrypt_block(test_data.test_ofb_ciphertext[k])) if i == j]),
                 16, msg='OFB decrypt test block%d'%k)
 
+class TestBulk(TestCase):
+    """Check whole message methods against the one block methods"""
+    def test_cipher(self):
+        for key_size in 128, 192, 256:
+            cipher = AESCipher(expandKey(TestKeys().test_key[key_size]))
+            for n in 0, 1, 9, 10, 13, 14, 17, 100:
+                data = bytes(i * 7 + (i >> 8) & 255 for i in range(n * 16))
+                blocks = [data[i:i+16] for i in range(0, len(data), 16)]
+                encrypted = cipher.cipher_blocks(data)
+                self.assertEqual(encrypted, b''.join(bytes(cipher.cipher_block(b)) for b in blocks))
+                self.assertEqual(cipher.decipher_blocks(data), b''.join(bytes(cipher.decipher_block(b)) for b in blocks))
+                self.assertEqual(cipher.decipher_blocks(encrypted), data)
+
+    def test_modes(self):
+        test_data = TestKeys()
+        cipher = AESCipher(expandKey(test_data.test_mode_key))
+        plain = b''.join(test_data.test_mode_plaintext)
+        for mode, expected in (CBCMode, test_data.test_cbc_ciphertext), (CFBMode, test_data.test_cfb_ciphertext), (OFBMode, test_data.test_ofb_ciphertext):
+            m = mode(cipher)
+            m.set_iv(test_data.test_mode_iv)
+            self.assertEqual(m.encrypt(plain), b''.join(expected))
+            m.set_iv(test_data.test_mode_iv)
+            encrypted = m.encrypt(plain * 10)
+            m.set_iv(test_data.test_mode_iv)
+            #Split calls must carry the iv over, also when mixed with decrypt_block
+            result = m.decrypt(encrypted[:320]) + m.decrypt(b'')
+            result += bytes(m.decrypt_block(encrypted[320:336])) + m.decrypt(encrypted[336:])
+            self.assertEqual(result, plain * 10)
+
+    def test_bad_length(self):
+        cipher = AESCipher(expandKey(TestKeys().test_mode_key))
+        for func in cipher.cipher_block, cipher.decipher_block, cipher.cipher_blocks, cipher.decipher_blocks, CBCMode(cipher).decrypt, CFBMode(cipher).decrypt, OFBMode(cipher).encrypt:
+            self.assertRaises(ValueError, func, bytes(15))
+
 class Benchmark(TestCase):
     def test_mode(self):
         from time import time

@@ -9,6 +9,7 @@ Licensed under the MIT license http://www.opensource.org/licenses/mit-license.ph
 """
 __all__ = "CFBMode",
 from . import Mode
+from .aes_cipher import _check
 
 class CFBMode(Mode):
     """Perform CFB operation on a block and retain IV information for next operation"""
@@ -23,3 +24,13 @@ class CFBMode(Mode):
         a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,aa,ab,ac,ad,ae,af=self._block_cipher.cipher_block(self._iv)
         self._iv=b0,b1,b2,b3,b4,b5,b6,b7,b8,b9,ba,bb,bc,bd,be,bf=ciphertext
         return a0^b0,a1^b1,a2^b2,a3^b3,a4^b4,a5^b5,a6^b6,a7^b7,a8^b8,a9^b9,aa^ba,ab^bb,ac^bc,ad^bd,ae^be,af^bf
+
+    def decrypt(self, data):
+        """Decrypt many blocks at once. Much faster than decrypt_block on long data"""
+        data=_check(data)
+        if not data:return data
+        #Each block is xored with the ciphertext block before it
+        prev=bytes(self._iv)+data[:-16]
+        out=self._block_cipher.cipher_blocks(prev)
+        self._iv=data[-16:]
+        return (int.from_bytes(out,'big')^int.from_bytes(data,'big')).to_bytes(len(data),'big')

@@ -12,3 +12,12 @@ This repo is the pure speed fork of caller9's original library. This version doe
 	# user is responsible to make sure data is padded to a multiple of 16 in length
 	encryptedblock0 = cbc.encrypt_block(data[0:16])
 	encryptedblock1 = cbc.encrypt_block(data[16:32])
+
+	# or pass all the data at once, which returns bytes
+	encrypted = cbc.encrypt(data)
+	cbc.set_iv(iv)
+	decrypted = cbc.decrypt(encrypted)
+
+`decrypt` for CBC & CFB works on many blocks at once, so it is much faster than calling `decrypt_block` in a loop. The other modes & directions must go one block at a time.
+
+Requires Python 3.

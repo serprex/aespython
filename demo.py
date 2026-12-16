@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Demonstration the pythonaes package. Requires Python 2.6 or 3.x
+Demonstration the pythonaes package. Requires Python 3
 
 This program was written as a test. It should be reviewed before use on classified material.
 You should also keep a copy of your original file after it is encrypted, all of my tests were
@@ -21,7 +21,6 @@ It would also take quite a while to process 4GB.
 Copyright (c) 2010, Adam Newman http://www.caller9.com/
 Licensed under the MIT license http://www.opensource.org/licenses/mit-license.php
 """
-from __future__ import print_function
 __author__ = "Adam Newman"
 
 import os
@@ -33,14 +32,8 @@ import time
 
 from aespython import expandKey, AESCipher, CBCMode
 
-if bytes is str:
-    def fix_bytes(byte_list):
-        #bytes function is broken in python < 3. It appears to be an alias to str()
-        #Either that or I have insufficient magic to make it work properly. Calling bytes on my
-        #array returns a string of the list as if you fed the list to print() and captured stdout
-        return ''.join(map(chr, byte_list))
-else:
-    fix_bytes = bytes
+#Bytes to process at a time, must be a multiple of 16
+CHUNK = 1 << 20
 
 class AESdemo:
     def __init__(self):
@@ -91,16 +84,14 @@ class AESdemo:
             #Decrypt to eof
             with open(out_file_path, 'wb') as out_file:
                 while 1:
-                    in_data = in_file.read(16)
+                    in_data = in_file.read(CHUNK)
                     if not in_data:
                         self._salt = None
                         return True
                     else:
-                        out_data = aes_cbc_256.decrypt_block(bytearray(in_data))
-                        #At end of file, if end of original file is within < 16 bytes slice it out.
-                        out_file.write(fix_bytes(
-                            out_data[:filesize - out_file.tell()] if filesize - out_file.tell() < 16
-                            else fix_bytes(out_data)))
+                        #Slice off padding after the end of the original file
+                        out_data = aes_cbc_256.decrypt(in_data)
+                        out_file.write(out_data[:filesize - out_file.tell()])
 
     def encrypt_file(self, in_file_path, out_file_path, password = None):
         #If a password is provided, generate new salt and create key and iv
@@ -137,14 +128,13 @@ class AESdemo:
 
                 #Encrypt to eof
                 while 1:
-                    in_data = bytearray(in_file.read(16))
+                    in_data = in_file.read(CHUNK)
                     if not in_data:
                         self._salt = None
                         return True
                     else:
-                        while len(in_data) < 16:in_data.append(0)
-                        out_data = aes_cbc_256.encrypt_block(in_data)
-                        out_file.write(fix_bytes(out_data))
+                        in_data += bytes(-len(in_data) % 16)
+                        out_file.write(aes_cbc_256.encrypt(in_data))
 
 def usage():
     print('AES Demo.py usage:')
@@ -156,10 +146,6 @@ def usage():
     print('-v HEXIV    or --iv=HEXIV \t Provide 128 bit IV manually. Requires key.')
 
 def main():
-
-    if sys.version_info < (2,6):
-        print('Requires Python 2.6 or greater')
-        sys.exit(1)
 
     if len(sys.argv) < 2:
         usage()

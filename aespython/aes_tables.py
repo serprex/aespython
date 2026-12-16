@@ -4,7 +4,7 @@ AES lookup tables
 Copyright (c) 2010,Adam Newman http://www.caller9.com/
 Licensed under the MIT license http://www.opensource.org/licenses/mit-license.php
 """
-__all__ = "rcon", "sbox", "i_sbox", "galNI", "galI"
+__all__ = "rcon", "sbox", "i_sbox", "galNI", "galI", "enc_table", "dec_table", "bulk_enc", "bulk_dec"
 rcon=(
 0x8d,0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36,0x6c,0xd8,0xab,0x4d,0x9a,
 0x2f,0x5e,0xbc,0x63,0xc6,0x97,0x35,0x6a,0xd4,0xb3,0x7d,0xfa,0xef,0xc5,0x91,0x39,
@@ -154,3 +154,22 @@ galI=(
 0x0a,0x03,0x18,0x11,0x2e,0x27,0x3c,0x35,0x42,0x4b,0x50,0x59,0x66,0x6f,0x74,0x7d,
 0xa1,0xa8,0xb3,0xba,0x85,0x8c,0x97,0x9e,0xe9,0xe0,0xfb,0xf2,0xcd,0xc4,0xdf,0xd6,
 0x31,0x38,0x23,0x2a,0x15,0x1c,0x07,0x0e,0x79,0x70,0x6b,0x62,0x5d,0x54,0x4f,0x46))
+
+def _round_table(box, coef, direction):
+    """Build 16 tables, one per byte position.
+    Each maps a byte to its 128 bit share of SubBytes, ShiftRows & MixColumns"""
+    tables=[]
+    for i in range(16):
+        col,row=divmod(i,4)
+        col=(col+direction*row)%4
+        (g0,s0),(g1,s1),(g2,s2),(g3,s3)=[(coef[(k-row)%4],120-8*(4*col+k)) for k in range(4)]
+        tables.append([g0[v]<<s0|g1[v]<<s1|g2[v]<<s2|g3[v]<<s3 for v in box])
+    return tuple(tables)
+
+_same=range(256)
+enc_table=_round_table(sbox,(galNI[0],_same,_same,galNI[1]),-1)
+dec_table=_round_table(i_sbox,(galI[0],galI[3],galI[2],galI[1]),1)
+
+#bytes.translate tables: sbox, then sbox with each multiplier applied
+bulk_enc=bytes(sbox),bytes(galNI[0][v] for v in sbox)
+bulk_dec=(bytes(i_sbox),)+tuple(bytes(g[v] for v in i_sbox) for g in galI)

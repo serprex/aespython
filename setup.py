@@ -6,4 +6,5 @@ setup(
     author = "Demur Rumed",
     url = "https://github.com/serprex/pythonaes",
     packages = find_packages(),
+    python_requires = ">=3.2",
 )
